@@ -3,8 +3,8 @@
   "kind": "permission",
   "reason": "OAuthException 200/None: API access blocked.",
   "since": "2026-11-13T01:45:43.504672+03:00",
-  "retry_after": "2026-12-07T21:42:52.772409+03:00"
+  "retry_after": "2026-12-09T02:47:37.381380+03:00"
  },
- "last_probe": "2026-12-06T21:42:52.772386+03:00",
+ "last_probe": "2026-12-08T02:47:37.381361+03:00",
  "consecutive_other": 0
 }
