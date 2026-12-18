@@ -1,7 +1,7 @@
 # ===== SadaqaBot settings =====
 # Master switch: true = nothing is published, whatever else is set.
 #   THE ONE SWITCH: set `paused: true` to stop everything (publishing, API calls, reports).
-paused: false
+paused: true   # 2026-12-18: paused while migrating to the new Meta app (1695505938779171)
 
 # Calm restart (2026-11-12): exactly one publish per slot per day, nothing extra:
 #   أذكار الصباح story after Fajr, أذكار المساء story after Asr, the athar feed post at Maghrib,
