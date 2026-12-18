@@ -28,6 +28,7 @@ jobs:
       - run: pip install requests pyyaml
       - name: check token
         env:
+          IG_API: ${{ secrets.IG_API }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGE_ID: ${{ secrets.PAGE_ID }}

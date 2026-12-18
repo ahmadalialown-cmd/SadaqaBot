@@ -45,8 +45,8 @@ def main():
     print("token ok" if ok else f"token BROKEN: {reason}")
     if prev.get("ok", True) and not ok:
         health.notify("🔴 SadaqaBot: التوكن خربان — النشر واقف",
-                      f"السبب: {reason}\n\nالحل: Graph API Explorer ← Generate Access Token "
-                      "(اختار صفحة «صدقة جارية» و @9d8h0garyh) ← شغّل setup_secrets.ps1 (شوف README_AR.md).")
+                      f"السبب: {reason}\n\nالحل: لوحة تطبيق SadaqaBot ← Instagram ← API setup with Instagram login ← "
+                      "Generate token جنب @9d8h0garyh ← شغّل setup_secrets.ps1 (شوف README_AR.md).")
     if ok and not prev.get("ok", True):
         health.notify("🟢 SadaqaBot: التوكن رجع يشتغل", "رجع الفحص سليم، والنشر يكمل لحاله.")
     if ok:

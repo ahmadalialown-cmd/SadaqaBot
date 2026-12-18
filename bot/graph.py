@@ -17,7 +17,7 @@ import requests
 VERSION = "v27.0"
 GRAPH_FB = f"https://graph.facebook.com/{VERSION}"
 GRAPH_IG = f"https://graph.instagram.com/{VERSION}"
-TOKEN_META = Path(__file__).resolve().parents[1] / "state" / "token.json"  # expiry dates only, never the token
+TOKEN_META = Path(__file__).resolve().parents[1] / "state" / "token_meta.json"  # expiry dates only, never the token
 
 
 def mode():

@@ -196,8 +196,8 @@ def main_instagram():
     meta = {"api": "instagram", "app_id": DEFAULT_APP_ID, "issued_at": now.isoformat(),
             "expires_at": (now + timedelta(days=59)).isoformat(), "scopes": IG_SCOPES}
     (ROOT / "state").mkdir(exist_ok=True)
-    (ROOT / "state" / "token.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    print("  ✔ .env محلي (مو مرفوع على GitHub) + state/token.json (تواريخ بس، بدون التوكن)")
+    (ROOT / "state" / "token_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("  ✔ .env محلي (مو مرفوع على GitHub) + state/token_meta.json (تواريخ بس، بدون التوكن)")
     print("خلصنا. ارجع لـ Claude واكتب: تم")
 
 

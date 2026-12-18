@@ -4,7 +4,7 @@
 - Saving the new token into the IG_TOKEN GitHub Secret needs a personal access token in the
   secret GH_PAT (fine-grained, this repo only, permission "Secrets: read and write").
   Without GH_PAT nothing is refreshed; the owner gets an email 14 days before expiry instead.
-- The token is never printed or written to the repo; state/token.json holds dates only.
+- The token is never printed or written to the repo; state/token_meta.json holds dates only.
 """
 import json
 import os
