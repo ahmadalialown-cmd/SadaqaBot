@@ -78,15 +78,13 @@ def read_secret(label):
 
 
 SECRET_RE = re.compile(r"^[0-9a-fA-F]{32}$")
-TOKEN_RE = re.compile(r"^EAA[0-9A-Za-z]{50,}$")
+TOKEN_RE = re.compile(r"^EAA[0-9A-Za-z_\-]{50,}$")
 
 
 def classify(a, b):
     """Return (app_secret, user_token) whatever order they were given in."""
     for s, t in ((a, b), (b, a)):
         if SECRET_RE.match(s) and TOKEN_RE.match(t):
-            if s is b:
-                print("  ↺ القيمتين كانوا مقلوبين، عدّلتهم.")
             return s, t
     for v in (a, b):
         if not (SECRET_RE.match(v) or TOKEN_RE.match(v)):
@@ -117,45 +115,79 @@ def check_token(app_id, app_secret, token):
     print("  ✔ التوكن صالح وفيه الصلاحيات المطلوبة")
 
 
-def main():
-    check_gh()  # before asking for any value
-    app_id = input(f"App ID [{DEFAULT_APP_ID}]: ").strip() or DEFAULT_APP_ID
-    first = read_secret("القيمة الأولى (App Secret أو التوكن)")
-    second = read_secret("القيمة الثانية")
+EXPECTED_IG_ID = "17841446695660671"   # @9d8h0garyh
+
+
+def main(first=None):
+    """Facebook Login path: EAA user token (Graph API Explorer) + App Secret
+    -> long-lived user token -> Page «صدقة جارية» -> its non-expiring Page token (used to publish)."""
+    import json
+    from datetime import datetime, timezone
+    if first is None:
+        check_gh()  # before asking for any value
+    app_id = DEFAULT_APP_ID
+    print(f"  App ID: {app_id}")
+    if first is None:
+        first = read_secret("القيمة الأولى (App Secret أو التوكن)")
+    second = read_secret("App Secret (من إعدادات التطبيق ← أساسي ← Show)" if TOKEN_RE.match(first)
+                         else "التوكن (يبدأ بـ EAA)")
     clipboard("")
     if first == second:
         sys.exit("✖ نسخت نفس القيمة مرتين. انسخ الثانية واضغط Enter.")
     app_secret, short = classify(first, second)
     check_token(app_id, app_secret, short)
 
+    # 1) long-lived user token (60 d) — Page tokens derived from it don't expire
     ll = g("oauth/access_token", grant_type="fb_exchange_token",
            client_id=app_id, client_secret=app_secret, fb_exchange_token=short)["access_token"]
+    print("  ✔ توكن المستخدم صار طويل المدى")
 
+    # 2) GET /me/accounts -> the Page and its Page access token
     target = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["instagram_username"]
-    pages = g("me/accounts", access_token=ll,
-              fields="id,name,access_token,instagram_business_account{id,username}")["data"]
+    pages = g("me/accounts", access_token=ll, fields="id,name,access_token")["data"]
     if not pages:
         sys.exit("✖ التوكن ما فيه أي صفحة فيسبوك. سوّ توكن جديد واختار صفحة «صدقة جارية» في النافذة.")
-    linked = [p for p in pages if p.get("instagram_business_account")]
-    match = [p for p in linked if p["instagram_business_account"].get("username") == target]
-    if not match:
-        found = ", ".join("@" + p["instagram_business_account"].get("username", "?") for p in linked) or "ولا حساب"
-        sys.exit(f"✖ لازم يكون @{target} مربوط بالصفحة، بس اللي لقيته: {found}. "
-                 "اربط الحساب بالصفحة (إعدادات الصفحة ← الحسابات المرتبطة ← Instagram) وسوّ توكن جديد.")
-    page = match[0]
-    ig_id = page["instagram_business_account"]["id"]
-    page_token = page["access_token"]  # page token from a long-lived user token does not expire
-    ig = g(ig_id, fields="username", access_token=page_token)
-    if ig.get("username") != target:
-        sys.exit(f"✖ الحساب المربوط مو @{target}. وقفت ولا حفظت شي.")
-    print(f"  ✔ Instagram: @{ig['username']}  (id {ig_id}) · الصفحة: {page['name']}")
+    print("  صفحاتك: " + " · ".join(f"{p['name']} ({p['id']})" for p in pages))
 
-    vals = {"IG_USER_ID": ig_id, "PAGE_ID": page["id"], "IG_TOKEN": page_token,
+    # 3) GET /{page-id}?fields=instagram_business_account -> must be @9d8h0garyh (17841446695660671)
+    match = None
+    for p in pages:
+        iba = g(p["id"], fields="instagram_business_account{id,username}",
+                access_token=p["access_token"]).get("instagram_business_account")
+        if iba and str(iba.get("id")) == EXPECTED_IG_ID:
+            match = (p, iba)
+            break
+    if not match:
+        sys.exit(f"✖ ولا صفحة مربوطة بـ @{target} ({EXPECTED_IG_ID}). اربط الحساب بصفحة «صدقة جارية» "
+                 "(إعدادات الصفحة ← الحسابات المرتبطة ← Instagram) وسوّ توكن جديد.")
+    page, iba = match
+    page_token = page["access_token"]
+    ig_id = str(iba["id"])
+    if iba.get("username") != target:
+        sys.exit(f"✖ الحساب المربوط @{iba.get('username')} مو @{target}. وقفت ولا حفظت شي.")
+    print(f"  ✔ Instagram: @{target} (id {ig_id}) · الصفحة: {page['name']} ({page['id']})")
+
+    # 4) the Page token can actually reach the publishing endpoint
+    q = g(f"{ig_id}/content_publishing_limit", fields="quota_usage,config", access_token=page_token)
+    print(f"  ✔ صلاحية النشر شغالة (المستخدم {q['data'][0].get('quota_usage')}/"
+          f"{q['data'][0].get('config', {}).get('quota_total')} باليوم)")
+    dbg = requests.get(f"{GRAPH}/debug_token", timeout=30, params={
+        "input_token": page_token, "access_token": f"{app_id}|{app_secret}"}).json().get("data", {})
+    exp = dbg.get("expires_at") or 0
+    print("  ✔ توكن الصفحة " + ("ما ينتهي" if not exp else f"ينتهي {datetime.fromtimestamp(exp, timezone.utc):%Y-%m-%d}"))
+
+    vals = {"IG_API": "facebook", "IG_USER_ID": ig_id, "PAGE_ID": page["id"], "IG_TOKEN": page_token,
             "META_APP_ID": app_id, "META_APP_SECRET": app_secret}
     for k, v in vals.items():
         gh_secret(k, v)
     (ROOT / ".env").write_text("".join(f"{k}={v}\n" for k, v in vals.items()), encoding="utf-8")
-    print("  ✔ .env محلي (مو مرفوع على GitHub)")
+    now = datetime.now(timezone.utc)
+    meta = {"api": "facebook", "app_id": app_id, "page_id": page["id"], "issued_at": now.isoformat(),
+            "page_token_expires_at": exp or None,
+            "data_access_expires_at": dbg.get("data_access_expires_at"), "scopes": dbg.get("scopes", [])}
+    (ROOT / "state").mkdir(exist_ok=True)
+    (ROOT / "state" / "token_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("  ✔ .env محلي (مو مرفوع على GitHub) + state/token_meta.json (تواريخ بس)")
     clipboard("")
     print("خلصنا. ارجع لـ Claude واكتب: تم")
 
@@ -165,14 +197,15 @@ IG_SCOPES = ["instagram_business_basic", "instagram_business_content_publish",
              "instagram_business_manage_insights", "instagram_business_manage_comments"]
 
 
-def main_instagram():
+def main_instagram(tok=None):
     """Instagram API with Instagram Login: one long-lived token from the App Dashboard
     (Instagram use case → API setup with Instagram login → Generate token). No Page, no app secret."""
     import json
     from datetime import datetime, timedelta, timezone
-    check_gh()
     target = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["instagram_username"]
-    tok = read_secret("توكن انستقرام (من زر Generate token في لوحة التطبيق)")
+    if tok is None:
+        check_gh()
+        tok = read_secret("توكن انستقرام (من زر Generate token في لوحة التطبيق)")
     clipboard("")
     if not re.match(r"^IG[A-Za-z0-9]{50,}$", tok):
         sys.exit("✖ هذا مو توكن انستقرام (المفروض يبدأ بـ IG). انسخ التوكن من زر Generate token وجرّب ثاني.")
@@ -201,8 +234,14 @@ def main_instagram():
     print("خلصنا. ارجع لـ Claude واكتب: تم")
 
 
+def main_auto():
+    """Detect the token type: IG... -> Instagram Login; EAA... (+ App Secret) -> Facebook Login."""
+    check_gh()
+    first = read_secret("التوكن أو الـ App Secret")
+    if first.startswith("IG"):
+        return main_instagram(first)
+    return main(first)
+
+
 if __name__ == "__main__":
-    if "--facebook" in sys.argv:
-        main()          # old flow: Facebook Login + Page token
-    else:
-        main_instagram()
+    main_auto()
