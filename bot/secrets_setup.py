@@ -55,7 +55,7 @@ def gh_secret(name, value):
     print(f"  ✔ GitHub secret {name} = {mask(value)}")
 
 
-DEFAULT_APP_ID = "1138534398890777"
+DEFAULT_APP_ID = "1695505938779171"
 
 
 def clipboard(value=None):
@@ -160,5 +160,49 @@ def main():
     print("خلصنا. ارجع لـ Claude واكتب: تم")
 
 
+IG = "https://graph.instagram.com/v27.0"
+IG_SCOPES = ["instagram_business_basic", "instagram_business_content_publish",
+             "instagram_business_manage_insights", "instagram_business_manage_comments"]
+
+
+def main_instagram():
+    """Instagram API with Instagram Login: one long-lived token from the App Dashboard
+    (Instagram use case → API setup with Instagram login → Generate token). No Page, no app secret."""
+    import json
+    from datetime import datetime, timedelta, timezone
+    check_gh()
+    target = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["instagram_username"]
+    tok = read_secret("توكن انستقرام (من زر Generate token في لوحة التطبيق)")
+    clipboard("")
+    if not re.match(r"^IG[A-Za-z0-9]{50,}$", tok):
+        sys.exit("✖ هذا مو توكن انستقرام (المفروض يبدأ بـ IG). انسخ التوكن من زر Generate token وجرّب ثاني.")
+    r = requests.get(f"{IG}/me", timeout=30,
+                     params={"fields": "user_id,username,account_type", "access_token": tok}).json()
+    if "error" in r:
+        sys.exit(f"✖ انستقرام رفض التوكن: {r['error'].get('message')}")
+    if r.get("username") != target:
+        sys.exit(f"✖ التوكن لحساب @{r.get('username')}، والمطلوب @{target}. ما حفظت شي.")
+    ig_id = str(r["user_id"])
+    print(f"  ✔ Instagram: @{r['username']}  (id {ig_id}, {r.get('account_type')})")
+    q = requests.get(f"{IG}/{ig_id}/content_publishing_limit", timeout=30,
+                     params={"fields": "quota_usage,config", "access_token": tok}).json()
+    if "error" in q:
+        sys.exit(f"✖ التوكن ما فيه صلاحية النشر (instagram_business_content_publish): {q['error'].get('message')}")
+    print(f"  ✔ صلاحية النشر شغالة (الحد: {q['data'][0].get('config', {}).get('quota_total')} باليوم)")
+    for k, v in {"IG_TOKEN": tok, "IG_USER_ID": ig_id, "IG_API": "instagram"}.items():
+        gh_secret(k, v)
+    (ROOT / ".env").write_text(f"IG_API=instagram\nIG_TOKEN={tok}\nIG_USER_ID={ig_id}\n", encoding="utf-8")
+    now = datetime.now(timezone.utc)
+    meta = {"api": "instagram", "app_id": DEFAULT_APP_ID, "issued_at": now.isoformat(),
+            "expires_at": (now + timedelta(days=59)).isoformat(), "scopes": IG_SCOPES}
+    (ROOT / "state").mkdir(exist_ok=True)
+    (ROOT / "state" / "token.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("  ✔ .env محلي (مو مرفوع على GitHub) + state/token.json (تواريخ بس، بدون التوكن)")
+    print("خلصنا. ارجع لـ Claude واكتب: تم")
+
+
 if __name__ == "__main__":
-    main()
+    if "--facebook" in sys.argv:
+        main()          # old flow: Facebook Login + Page token
+    else:
+        main_instagram()

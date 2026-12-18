@@ -26,8 +26,16 @@ jobs:
       - run: pip install -r requirements.txt
       - name: top up content
         run: cd bot && python topup.py
+      - name: refresh instagram token
+        env:
+          IG_API: ${{ secrets.IG_API }}
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cd bot && python refresh_token.py
       - name: report
         env:
+          IG_API: ${{ secrets.IG_API }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGE_ID: ${{ secrets.PAGE_ID }}

@@ -49,6 +49,7 @@ jobs:
           git config user.email "sadaqabot@users.noreply.github.com"
       - name: publish
         env:
+          IG_API: ${{ secrets.IG_API }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAGE_ID: ${{ secrets.PAGE_ID }}

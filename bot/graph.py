@@ -1,11 +1,34 @@
-"""Minimal Instagram Graph API client (Facebook-login flavour, Page token)."""
+"""Minimal Instagram API client.
+
+Two flavours, picked by env IG_API:
+  "instagram" (default since 2026-12-18): Instagram API with Instagram Login
+      host graph.instagram.com, Instagram User token (IGAA...), scopes instagram_business_*,
+      no Facebook Page in the middle, 60-day token refreshable via refresh_access_token.
+  "facebook": the old Instagram API with Facebook Login (Page token, graph.facebook.com).
+"""
+import json
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
-GRAPH = "https://graph.facebook.com/v27.0"
+VERSION = "v27.0"
+GRAPH_FB = f"https://graph.facebook.com/{VERSION}"
+GRAPH_IG = f"https://graph.instagram.com/{VERSION}"
+TOKEN_META = Path(__file__).resolve().parents[1] / "state" / "token.json"  # expiry dates only, never the token
+
+
+def mode():
+    return (os.environ.get("IG_API") or "instagram").strip().lower()
+
+
+def base():
+    return GRAPH_IG if mode() == "instagram" else GRAPH_FB
+
+
+GRAPH = GRAPH_FB  # kept for old imports
 
 
 class GraphError(Exception):
@@ -39,7 +62,7 @@ def _env(name):
 
 def _call(method, path, **params):
     params.setdefault("access_token", _env("IG_TOKEN"))
-    r = requests.request(method, f"{GRAPH}/{path}", params=params, timeout=60)
+    r = requests.request(method, f"{base()}/{path}", params=params, timeout=60)
     data = r.json()
     if "error" in data:
         e = data["error"]
@@ -49,8 +72,26 @@ def _call(method, path, **params):
     return data
 
 
+def token_meta():
+    try:
+        return json.loads(TOKEN_META.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def token_status():
     """Returns (ok, warning_text_or_None)."""
+    if mode() == "instagram":
+        me = _call("GET", "me", fields="user_id,username")
+        if not me.get("user_id"):
+            return False, "التوكن منتهي أو ملغي — شوف README_AR.md (إذا انتهى التوكن)."
+        warn = None
+        exp = token_meta().get("expires_at")
+        if exp:
+            days = (datetime.fromisoformat(exp) - datetime.now(timezone.utc)).days
+            if days < 14:
+                warn = f"تنبيه: التوكن ينتهي بعد {days} يوم — يتجدد تلقائياً إذا GH_PAT موجود، وإلا شغّل setup_secrets.ps1."
+        return True, warn
     app = f"{_env('META_APP_ID')}|{_env('META_APP_SECRET')}"
     d = _call("GET", "debug_token", input_token=_env("IG_TOKEN"), access_token=app)["data"]
     if not d.get("is_valid"):
@@ -91,16 +132,22 @@ def publish(image_url=None, video_url=None, caption="", kind="feed"):
 
 
 def token_scopes():
+    if mode() == "instagram":  # no debug_token on graph.instagram.com: scopes recorded at setup
+        return set(token_meta().get("scopes", []))
     app = f"{_env('META_APP_ID')}|{_env('META_APP_SECRET')}"
     return set(_call("GET", "debug_token", input_token=_env("IG_TOKEN"), access_token=app)["data"].get("scopes", []))
 
 
 # ---- Facebook Page cross-posting (needs pages_manage_posts) ----
 def fb_photo(image_url, caption):
+    if mode() == "instagram":
+        raise GraphError("facebook cross-post needs IG_API=facebook", code=3)
     return _call("POST", f"{_env('PAGE_ID')}/photos", url=image_url, caption=caption)["id"]
 
 
 def fb_reel(video_url, description):
+    if mode() == "instagram":
+        raise GraphError("facebook cross-post needs IG_API=facebook", code=3)
     page = _env("PAGE_ID")
     start = _call("POST", f"{page}/video_reels", upload_phase="start")
     vid = start["video_id"]
@@ -144,7 +191,25 @@ def publishing_quota():
 
 
 def username():
+    if mode() == "instagram":
+        return _call("GET", "me", fields="username").get("username")
     return _call("GET", _env("IG_USER_ID"), fields="username").get("username")
+
+
+def me():
+    """Instagram Login: {'user_id': <professional account id used for publishing>, 'username': ...}"""
+    return _call("GET", "me", fields="user_id,username,account_type")
+
+
+def refresh_token():
+    """Instagram Login only: returns (new_token, expires_in_seconds). Never prints the token."""
+    r = requests.get("https://graph.instagram.com/refresh_access_token", timeout=30,
+                     params={"grant_type": "ig_refresh_token", "access_token": _env("IG_TOKEN")})
+    d = r.json()
+    if "error" in d or "access_token" not in d:
+        e = d.get("error", {}) if isinstance(d.get("error"), dict) else {}
+        raise GraphError(f"refresh failed: {e.get('message', d)}", e.get("code"), e.get("error_subcode"))
+    return d["access_token"], int(d.get("expires_in", 0))
 
 
 def media_info(media_id):
