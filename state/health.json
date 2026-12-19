@@ -1,1 +1,10 @@
-{"consecutive_other": 0}
+{
+ "consecutive_other": 0,
+ "last_probe": "2026-12-19T22:01:18.328428+03:00",
+ "auto_paused": {
+  "kind": "auth",
+  "reason": "token invalid",
+  "since": "2026-12-19T22:01:18.328450+03:00",
+  "retry_after": "2026-12-20T22:01:18.328450+03:00"
+ }
+}
