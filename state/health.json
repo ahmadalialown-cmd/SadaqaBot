@@ -1,10 +1,1 @@
-{
- "consecutive_other": 0,
- "last_probe": "2026-12-19T08:23:44.492790+03:00",
- "auto_paused": {
-  "kind": "auth",
-  "reason": "OAuthException 190/None: Invalid OAuth access token - Cannot parse access token",
-  "since": "2026-12-19T08:23:44.492816+03:00",
-  "retry_after": "2026-12-20T08:23:44.492816+03:00"
- }
-}
+{"consecutive_other": 0}
