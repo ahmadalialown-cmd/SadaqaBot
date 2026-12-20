@@ -6,7 +6,7 @@
   }
  },
  "failed": {},
- "warning": "التوكن منتهي أو ملغي — شوف README_AR.md (إذا انتهى التوكن).",
+ "warning": null,
  "skipped": {
   "2026-11-10-morning-01": "ramp stage 1",
   "2026-11-10-morning-02": "ramp stage 1",
