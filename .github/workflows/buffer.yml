@@ -1,0 +1,50 @@
+name: buffer
+
+# Fills the Buffer queue with the next posts/stories (Buffer publishes them on time).
+# Twice a day: 06:37 and 18:37 Doha. A failed run emails the owner.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+    - cron: "37 15 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (only show what would be scheduled)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: buffer
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: fill queue
+        env:
+          BUFFER_TOKEN: ${{ secrets.BUFFER_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "sadaqabot"
+          git config user.email "sadaqabot@users.noreply.github.com"
+          cd bot
+          python buffer_publish.py ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: save state
+        if: always()
+        run: |
+          git add state media data || true
+          git diff --cached --quiet || (git commit -m "state: buffer queue" && git pull --rebase --autostash && git push)
