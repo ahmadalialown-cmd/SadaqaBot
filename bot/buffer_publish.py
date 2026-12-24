@@ -21,6 +21,7 @@ STATE = ROOT / "state" / "buffer.json"
 QUEUE_MAX = 10          # free plan: waiting posts per channel
 LEAD = timedelta(minutes=20)
 HORIZON = timedelta(days=4)
+FEED_FROM = "2027-01-23"   # feed posts up to 2027-01-22 are already scheduled inside Instagram
 CREATE = """mutation($input: CreatePostInput!) { createPost(input: $input) {
   ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
 POSTS = """query($input: PostsInput!) { posts(input: $input) {
@@ -62,6 +63,7 @@ def minute(iso):
 
 def pick(items, done, taken, now, room):
     out = [x for x in items if ramp.calm_allowed(x) and x["status"] != "rejected" and x["id"] not in done
+           and (x["kind"] == "story" or x["date"] >= FEED_FROM)
            and minute(x["time"]) not in taken
            and now + LEAD <= datetime.fromisoformat(x["time"]) <= now + HORIZON]
     return sorted(out, key=lambda x: x["time"])[:max(room, 0)]
@@ -69,7 +71,7 @@ def pick(items, done, taken, now, room):
 
 def post_input(x, ch):
     story = x["kind"] == "story"
-    return {"channelId": ch, "text": "" if story else x.get("caption", ""),
+    return {"channelId": ch, "text": "" if story else x.get("caption", "").replace("وَغَسِلْهُ", "وَاغْسِلْهُ"),
             "schedulingType": "automatic", "mode": "customScheduled",
             "dueAt": minute(x["time"]) + ":00.000Z", "assets": [{"image": {"url": x["_url"]}}],
             "metadata": {"instagram": {"type": "story" if story else "post", "shouldShareToFeed": not story}}}
