@@ -1,0 +1,36 @@
+name: adhkar-images
+
+# One-off (2026-12-29): replaces the three daily adhkar story images with the full-text designs.
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: buffer
+  cancel-in-progress: false
+
+jobs:
+  swap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: download and verify
+        run: |
+          set -euo pipefail
+          get() {
+            curl -fsSL "https://buffer-media-uploads.s3.amazonaws.com/6b2d6b155519d87f817b87e7/$2" -o "/tmp/$1.png"
+            echo "$3  /tmp/$1.png" | sha256sum -c -
+            mv "/tmp/$1.png" "media/adhkar/$1_01.png"
+          }
+          get sleep 6b33a1874357e0c71977a471 2621f1e0a5a0e27f702f08b8bb6c7ab86cbe9aa6dd293f70045c8bd4d6d37883
+          get morning 6b33a1c04357e0c71977a4e8 7917835650344fd9dd3aac2f75d2aa7577bfbf1859a9e1a1c3a7dc7779b0d253
+          get evening 6b33a1e3569a3c139e798705 57b61894c70621e1899adfc0176cdfff4da855863dc82fbf2b553128a696c7b9
+      - name: commit
+        run: |
+          git config user.name "sadaqabot"
+          git config user.email "sadaqabot@users.noreply.github.com"
+          git add media/adhkar
+          git diff --cached --quiet || (git commit -m "media: full-text adhkar stories" && git pull --rebase && git push)
